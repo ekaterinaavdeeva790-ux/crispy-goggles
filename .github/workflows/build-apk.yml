@@ -31,19 +31,28 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Prepare Android SDK 34 & 35
+      - name: Prepare Android SDK
         shell: bash
         run: |
-          yes | sdkmanager --licenses > /dev/null 2>&1 || true
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "SDK_DIR=$SDK_DIR"
+          echo "sdk.dir=$SDK_DIR" > local.properties
+          SDKMGR="$(command -v sdkmanager || find "$SDK_DIR" -name sdkmanager -type f 2>/dev/null | head -n 1 || true)"
+          if [ -n "$SDKMGR" ]; then
+            yes | "$SDKMGR" --licenses > /dev/null 2>&1 || true
+            if [ ! -d "$SDK_DIR/platforms/android-34" ]; then
+              "$SDKMGR" "platforms;android-34" "build-tools;34.0.0"
+            fi
+          fi
           if grep -q "androidx" app/build.gradle; then
             sed -i 's/compileSdk 34/compileSdk 35/' app/build.gradle
-            echo "android.suppressUnsupportedCompileSdk=34,35" >> gradle.properties
-            sdkmanager "platforms;android-35" "build-tools;35.0.0"
-          else
-            sdkmanager "platforms;android-34" "build-tools;34.0.0"
+            echo "android.useAndroidX=true" > gradle.properties.tmp
+            grep -v "android.useAndroidX" gradle.properties >> gradle.properties.tmp || true
+            echo "android.suppressUnsupportedCompileSdk=34,35" >> gradle.properties.tmp
+            mv gradle.properties.tmp gradle.properties
+            if [ -n "$SDKMGR" ] && [ ! -d "$SDK_DIR/platforms/android-35" ]; then
+              "$SDKMGR" "platforms;android-35" "build-tools;35.0.0"
+            fi
           fi
 
       - name: Setup Gradle 8.7
